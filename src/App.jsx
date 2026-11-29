@@ -6,6 +6,7 @@ import {
   salvarClienteLocal,
 } from "./services/mercadoService";
 import { gerarImagemProduto } from "./utils/produtoImagem";
+import { completarAte200Produtos } from "./utils/catalogo200";
 import "./styles.css";
 
 function formatarMoeda(valor) {
@@ -275,7 +276,7 @@ export default function App() {
         mercadoService.resumoFinanceiro(),
         mercadoService.valorPorCategoria(),
       ]);
-      setProdutos(Array.isArray(listaProdutos) ? listaProdutos : []);
+      setProdutos(completarAte200Produtos(Array.isArray(listaProdutos) ? listaProdutos : [], 200));
       setResumo(dadosResumo);
       setPorCategoria(dadosCategorias || {});
     } catch (err) {
