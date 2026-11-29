@@ -57,14 +57,45 @@ function calcularRegrasPedido(subtotalProdutos, dataBase = new Date()) {
 }
 
 function formatarWhatsApp(valor) {
-  const digitos = valor.replace(/\D/g, "").slice(0, 11);
+  const digitos = String(valor || "").replace(/\D/g, "").slice(0, 11);
   if (digitos.length <= 2) return digitos;
   if (digitos.length <= 7) return `(${digitos.slice(0, 2)}) ${digitos.slice(2)}`;
   return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
 }
 
+function formatarCep(valor) {
+  const digitos = String(valor || "").replace(/\D/g, "").slice(0, 8);
+  if (digitos.length <= 5) return digitos;
+  return `${digitos.slice(0, 5)}-${digitos.slice(5)}`;
+}
+
+function formatarEnderecoCompleto(dados = {}) {
+  const rua = String(dados.rua || "").trim();
+  const numero = String(dados.numero || "").trim();
+  const cep = String(dados.cep || "").trim();
+  const localidade = String(dados.localidade || "").trim();
+  const referencia = String(dados.referencia || "").trim();
+
+  const ruaNumero = rua
+    ? numero
+      ? `${rua}, ${numero}`
+      : rua
+    : numero
+      ? `N ${numero}`
+      : "";
+
+  const partes = [
+    ruaNumero,
+    localidade ? `${localidade} - VOLTA REDONDA/RJ` : "",
+    cep ? `CEP: ${cep}` : "",
+    referencia ? `Ref.: ${referencia}` : "",
+  ].filter(Boolean);
+
+  return partes.join(" | ");
+}
+
 function gerarLinkWhatsApp(venda, clienteObj) {
-  const digitosCliente = (clienteObj?.whatsapp || "").replace(/\D/g, "");
+  const digitosCliente = (clienteObj?.whatsapp || venda.whatsapp || "").replace(/\D/g, "");
   const telefoneDestino = digitosCliente.length >= 10 ? `55${digitosCliente}` : "";
 
   const linhasItens = (venda.itens || [])
@@ -73,6 +104,11 @@ function gerarLinkWhatsApp(venda, clienteObj) {
         `• ${item.quantidade}x ${item.produtoNome || item.nome || "Item"} (${formatarMoeda(item.subtotal || item.precoVenda * item.quantidade)})`
     )
     .join("\n");
+
+  const enderecoTexto =
+    venda.enderecoEntrega ||
+    formatarEnderecoCompleto(clienteObj || {}) ||
+    "Nao informado";
 
   const resumoFinanceiro = venda.regras
     ? [
@@ -94,6 +130,7 @@ function gerarLinkWhatsApp(venda, clienteObj) {
     `Pedido *#${venda.id}* registrado com sucesso!`,
     ``,
     `*Cliente:* ${venda.clienteNome}`,
+    `*Endereco de entrega:* ${enderecoTexto}`,
     linhasItens ? `\n*Itens do Pedido:*\n${linhasItens}` : "",
     ``,
     resumoFinanceiro,
@@ -114,7 +151,7 @@ function gerarLinkWhatsApp(venda, clienteObj) {
 
 export default function App() {
   const [aba, setAba] = useState("pedido");
-  const [modoAcesso, setModoAcesso] = useState("cliente"); // cliente | gestao
+  const [modoAcesso, setModoAcesso] = useState("cliente");
   const [pinGestao, setPinGestao] = useState("");
   const PIN_CORRETO = "1234";
 
@@ -137,6 +174,7 @@ export default function App() {
       });
     }
   }
+
   const [produtos, setProdutos] = useState([]);
   const [resumo, setResumo] = useState(null);
   const [porCategoria, setPorCategoria] = useState({});
@@ -147,15 +185,45 @@ export default function App() {
   const [busca, setBusca] = useState("");
   const [categoriaAtiva, setCategoriaAtiva] = useState("Todas");
 
+  const listaBairros = useMemo(
+    () =>
+      Array.isArray(LOCALIDADES_VOLTA_REDONDA) && LOCALIDADES_VOLTA_REDONDA.length > 0
+        ? LOCALIDADES_VOLTA_REDONDA
+        : ["Aterrado", "Retiro", "Vila Santa Cecilia", "Outra localidade - Volta Redonda"],
+    []
+  );
+
   const [clientes, setClientes] = useState(() => listarClientesLocais());
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState("");
   const [novoNome, setNovoNome] = useState("");
   const [novoWhatsapp, setNovoWhatsapp] = useState("(24) ");
-  const [novaLocalidade, setNovaLocalidade] = useState(LOCALIDADES_VOLTA_REDONDA[0]);
+  const [novaRua, setNovaRua] = useState("");
+  const [novoNumero, setNovoNumero] = useState("");
+  const [novoCep, setNovoCep] = useState("");
+  const [novaLocalidade, setNovaLocalidade] = useState(listaBairros[0]);
   const [novaReferencia, setNovaReferencia] = useState("");
+
+  // Endereco direto no pedido (preenchido ao selecionar cliente ou digitado na hora)
+  const [pedidoRua, setPedidoRua] = useState("");
+  const [pedidoNumero, setPedidoNumero] = useState("");
+  const [pedidoCep, setPedidoCep] = useState("");
+  const [pedidoLocalidade, setPedidoLocalidade] = useState(listaBairros[0]);
+  const [pedidoReferencia, setPedidoReferencia] = useState("");
 
   const [carrinho, setCarrinho] = useState([]);
   const [vendasRecentes, setVendasRecentes] = useState([]);
+
+  function selecionarCliente(idStr) {
+    setClienteSelecionadoId(idStr);
+    const encontrado = clientes.find((c) => String(c.id) === String(idStr));
+    if (encontrado) {
+      setPedidoRua(encontrado.rua || "");
+      setPedidoNumero(encontrado.numero || "");
+      setPedidoCep(formatarCep(encontrado.cep || ""));
+      setPedidoLocalidade(encontrado.localidade || listaBairros[0]);
+      setPedidoReferencia(encontrado.referencia || "");
+    }
+  }
 
   async function carregarDados() {
     setCarregando(true);
@@ -262,6 +330,8 @@ export default function App() {
   function handleCadastrarCliente(e) {
     e.preventDefault();
     const digitosZap = novoWhatsapp.replace(/\D/g, "");
+    const digitosCep = novoCep.replace(/\D/g, "");
+
     if (!novoNome.trim()) {
       setAviso({ tipo: "erro", texto: "Informe o nome do cliente." });
       return;
@@ -273,21 +343,50 @@ export default function App() {
       });
       return;
     }
+    if (!novaRua.trim()) {
+      setAviso({ tipo: "erro", texto: "Informe o nome da rua para entrega." });
+      return;
+    }
+    if (!novoNumero.trim()) {
+      setAviso({ tipo: "erro", texto: "Informe o numero do endereco para entrega." });
+      return;
+    }
+    if (digitosCep.length !== 8) {
+      setAviso({
+        tipo: "erro",
+        texto: "Informe um CEP valido com 8 digitos (ex.: 27253-000).",
+      });
+      return;
+    }
 
     const salvo = salvarClienteLocal({
       nome: novoNome,
       whatsapp: novoWhatsapp,
+      rua: novaRua,
+      numero: novoNumero,
+      cep: formatarCep(novoCep),
       localidade: novaLocalidade,
       referencia: novaReferencia,
     });
+
     setClientes((prev) => [salvo, ...prev]);
     setClienteSelecionadoId(String(salvo.id));
+    setPedidoRua(salvo.rua || "");
+    setPedidoNumero(salvo.numero || "");
+    setPedidoCep(salvo.cep || "");
+    setPedidoLocalidade(salvo.localidade || listaBairros[0]);
+    setPedidoReferencia(salvo.referencia || "");
+
     setNovoNome("");
     setNovoWhatsapp("(24) ");
+    setNovaRua("");
+    setNovoNumero("");
+    setNovoCep("");
     setNovaReferencia("");
+
     setAviso({
       tipo: "sucesso",
-      texto: `Cliente ${salvo.nome} (${salvo.localidade} - VR) cadastrado com sucesso!`,
+      texto: `Cliente ${salvo.nome} (${salvo.rua}, ${salvo.numero} - CEP ${salvo.cep}) cadastrado com sucesso!`,
     });
     setAba("pedido");
   }
@@ -298,10 +397,29 @@ export default function App() {
       return;
     }
 
+    const digitosCepPedido = pedidoCep.replace(/\D/g, "");
+    if (!pedidoRua.trim() || !pedidoNumero.trim() || digitosCepPedido.length !== 8) {
+      setAviso({
+        tipo: "erro",
+        texto: "Para entrega, preencha Rua, Numero e CEP valido (ex.: 27253-000).",
+      });
+      return;
+    }
+
     const cliente = clientes.find((c) => String(c.id) === String(clienteSelecionadoId));
-    const identificadorCliente = cliente
-      ? `${cliente.nome} - ${cliente.localidade}/VR | Zap: ${cliente.whatsapp}`
-      : "CLIENTE BALCAO - VOLTA REDONDA/RJ";
+    const enderecoFormatado = formatarEnderecoCompleto({
+      rua: pedidoRua,
+      numero: pedidoNumero,
+      cep: formatarCep(pedidoCep),
+      localidade: pedidoLocalidade,
+      referencia: pedidoReferencia,
+    });
+
+    const nomeBase = cliente ? cliente.nome : "CLIENTE ENTREGA";
+    const zapBase = cliente ? cliente.whatsapp : "";
+    const identificadorCliente = `${nomeBase} - ${enderecoFormatado}${
+      zapBase ? ` | Zap: ${zapBase}` : ""
+    }`;
 
     const itensSnapshot = [...carrinho];
     const regrasSnapshot = calcularRegrasPedido(subtotalCarrinho, new Date());
@@ -321,6 +439,8 @@ export default function App() {
         ...vendaCriada,
         itens: vendaCriada.itens?.length ? vendaCriada.itens : itensSnapshot,
         clienteObj: cliente || null,
+        whatsapp: zapBase,
+        enderecoEntrega: enderecoFormatado,
         regras: regrasSnapshot,
       };
 
@@ -328,7 +448,7 @@ export default function App() {
       setCarrinho([]);
       setAviso({
         tipo: "sucesso",
-        texto: `Pedido #${vendaCriada.id} concluido! Total c/ entrega: ${formatarMoeda(regrasSnapshot.totalComEntrega)} • Entrega ate ${regrasSnapshot.previsaoEntregaTexto}.${regrasSnapshot.ganhouBrinde ? " Inclui BRINDE SURPRESA!" : ""}`,
+        texto: `Pedido #${vendaCriada.id} concluido! Entrega em ${enderecoFormatado}. Total c/ entrega: ${formatarMoeda(regrasSnapshot.totalComEntrega)}.${regrasSnapshot.ganhouBrinde ? " Inclui BRINDE SURPRESA!" : ""}`,
         linkWhatsApp: gerarLinkWhatsApp(vendaCompleta, cliente),
       });
       await carregarDados();
@@ -467,9 +587,9 @@ export default function App() {
 
       {aba === "cliente" && (
         <section className="card-largo">
-          <h2>Cadastro Simples de Cliente (Volta Redonda - RJ)</h2>
+          <h2>Cadastro de Cliente e Endereco de Entrega (Volta Redonda - RJ)</h2>
           <p className="ajuda">
-            Preencha os dados abaixo para facilitar entregas e contato pelo WhatsApp.
+            Informe nome, WhatsApp, nome da rua, numero e CEP para entregas sem atrasos.
           </p>
 
           <form onSubmit={handleCadastrarCliente} className="form-cliente">
@@ -494,12 +614,44 @@ export default function App() {
             </label>
 
             <label>
+              Nome da rua / logradouro *
+              <input
+                type="text"
+                placeholder="EX.: RUA 40 OU AV. PAULO DE FRONTIN"
+                value={novaRua}
+                onChange={(e) => setNovaRua(e.target.value.toUpperCase())}
+              />
+            </label>
+
+            <label>
+              Numero *
+              <input
+                type="text"
+                placeholder="EX.: 145 OU S/N"
+                value={novoNumero}
+                onChange={(e) => setNovoNumero(e.target.value.toUpperCase())}
+              />
+            </label>
+
+            <label>
+              CEP *
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={9}
+                placeholder="27253-000"
+                value={novoCep}
+                onChange={(e) => setNovoCep(formatarCep(e.target.value))}
+              />
+            </label>
+
+            <label>
               Bairro / Localidade em Volta Redonda *
               <select
                 value={novaLocalidade}
                 onChange={(e) => setNovaLocalidade(e.target.value)}
               >
-                {LOCALIDADES_VOLTA_REDONDA.map((bairro) => (
+                {listaBairros.map((bairro) => (
                   <option key={bairro} value={bairro}>
                     {bairro} - VOLTA REDONDA/RJ
                   </option>
@@ -508,10 +660,10 @@ export default function App() {
             </label>
 
             <label>
-              Rua / Ponto de referencia (opcional)
+              Complemento / Ponto de referencia (opcional)
               <input
                 type="text"
-                placeholder="EX.: PROXIMO A PRACINHA OU PADARIA"
+                placeholder="EX.: APTO 202, CASA B OU PROXIMO A PADARIA"
                 value={novaReferencia}
                 onChange={(e) => setNovaReferencia(e.target.value.toUpperCase())}
               />
@@ -530,15 +682,14 @@ export default function App() {
                   <div>
                     <strong>{c.nome}</strong>
                     <span>
-                      {c.whatsapp} • {c.localidade} - VR
-                      {c.referencia ? ` (${c.referencia})` : ""}
+                      {c.whatsapp} • {formatarEnderecoCompleto(c)}
                     </span>
                   </div>
                   <button
                     type="button"
                     className="btn-secundario"
                     onClick={() => {
-                      setClienteSelecionadoId(String(c.id));
+                      selecionarCliente(String(c.id));
                       setAba("pedido");
                     }}
                   >
@@ -656,15 +807,74 @@ export default function App() {
               <label>Quem esta comprando?</label>
               <select
                 value={clienteSelecionadoId}
-                onChange={(e) => setClienteSelecionadoId(e.target.value)}
+                onChange={(e) => selecionarCliente(e.target.value)}
               >
-                <option value="">CLIENTE BALCAO (SEM CADASTRO)</option>
+                <option value="">CLIENTE AVULSO (PREENCHER ENDERECO ABAIXO)</option>
                 {clientes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nome} — {c.localidade} ({c.whatsapp})
                   </option>
                 ))}
               </select>
+
+              <div className="campos-endereco-pedido">
+                <label>
+                  Nome da rua *
+                  <input
+                    type="text"
+                    placeholder="EX.: RUA 40"
+                    value={pedidoRua}
+                    onChange={(e) => setPedidoRua(e.target.value.toUpperCase())}
+                  />
+                </label>
+
+                <label>
+                  Numero *
+                  <input
+                    type="text"
+                    placeholder="EX.: 145"
+                    value={pedidoNumero}
+                    onChange={(e) => setPedidoNumero(e.target.value.toUpperCase())}
+                  />
+                </label>
+
+                <label>
+                  CEP *
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={9}
+                    placeholder="27253-000"
+                    value={pedidoCep}
+                    onChange={(e) => setPedidoCep(formatarCep(e.target.value))}
+                  />
+                </label>
+
+                <label>
+                  Bairro / Localidade *
+                  <select
+                    value={pedidoLocalidade}
+                    onChange={(e) => setPedidoLocalidade(e.target.value)}
+                  >
+                    {listaBairros.map((bairro) => (
+                      <option key={bairro} value={bairro}>
+                        {bairro} - VOLTA REDONDA/RJ
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Complemento / Referencia (opcional)
+                  <input
+                    type="text"
+                    placeholder="EX.: CASA, APTO, BLOCO"
+                    value={pedidoReferencia}
+                    onChange={(e) => setPedidoReferencia(e.target.value.toUpperCase())}
+                  />
+                </label>
+              </div>
+
               <button
                 type="button"
                 className="btn-link"
