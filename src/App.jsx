@@ -69,29 +69,56 @@ function formatarCep(valor) {
   return `${digitos.slice(0, 5)}-${digitos.slice(5)}`;
 }
 
-function formatarEnderecoCompleto(dados = {}) {
+function limparBairro(localidade) {
+  return String(localidade || "")
+    .replace(/\s*-\s*VOLTA REDONDA\s*\/?\s*RJ$/i, "")
+    .trim();
+}
+
+function montarDetalhesEndereco(dados = {}) {
   const rua = String(dados.rua || "").trim();
   const numero = String(dados.numero || "").trim();
-  const cep = String(dados.cep || "").trim();
-  const localidade = String(dados.localidade || "").trim();
+  const cep = formatarCep(dados.cep || "");
+  const bairroLimpo = limparBairro(dados.localidade);
+  const bairroExibicao =
+    bairroLimpo && !/^outra localidade\b/i.test(bairroLimpo)
+      ? bairroLimpo
+      : "Volta Redonda";
+  const cidadeUf =
+    bairroLimpo && /^outra localidade\b/i.test(bairroLimpo)
+      ? "Outra localidade - Volta Redonda/RJ"
+      : `${bairroExibicao} - Volta Redonda/RJ`;
   const referencia = String(dados.referencia || "").trim();
 
-  const ruaNumero = rua
+  const linhaRuaNumero = rua
     ? numero
-      ? `${rua}, ${numero}`
+      ? `${rua}, nº ${numero}`
       : rua
     : numero
-      ? `N ${numero}`
+      ? `Nº ${numero}`
       : "";
 
-  const partes = [
-    ruaNumero,
-    localidade ? `${localidade} - VOLTA REDONDA/RJ` : "",
+  const resumoCurto = [linhaRuaNumero, cidadeUf, cep ? `CEP ${cep}` : ""]
+    .filter(Boolean)
+    .join(" • ");
+
+  const linhasWhatsApp = [
+    linhaRuaNumero,
+    cidadeUf,
     cep ? `CEP: ${cep}` : "",
-    referencia ? `Ref.: ${referencia}` : "",
+    referencia ? `Referencia: ${referencia}` : "",
   ].filter(Boolean);
 
-  return partes.join(" | ");
+  return {
+    rua,
+    numero,
+    cep,
+    bairro: cidadeUf,
+    referencia,
+    linhaRuaNumero,
+    resumoCurto,
+    linhasWhatsApp,
+  };
 }
 
 function gerarLinkWhatsApp(venda, clienteObj) {
@@ -105,10 +132,13 @@ function gerarLinkWhatsApp(venda, clienteObj) {
     )
     .join("\n");
 
-  const enderecoTexto =
-    venda.enderecoEntrega ||
-    formatarEnderecoCompleto(clienteObj || {}) ||
-    "Nao informado";
+  const detalhesEnd =
+    venda.enderecoDetalhado ||
+    montarDetalhesEndereco(clienteObj || {});
+
+  const blocoEndereco = detalhesEnd.linhasWhatsApp?.length
+    ? `*Endereco de entrega:*\n${detalhesEnd.linhasWhatsApp.map((l) => `• ${l}`).join("\n")}`
+    : `*Endereco de entrega:* ${venda.enderecoEntrega || "Nao informado"}`;
 
   const resumoFinanceiro = venda.regras
     ? [
@@ -130,7 +160,10 @@ function gerarLinkWhatsApp(venda, clienteObj) {
     `Pedido *#${venda.id}* registrado com sucesso!`,
     ``,
     `*Cliente:* ${venda.clienteNome}`,
-    `*Endereco de entrega:* ${enderecoTexto}`,
+    detalhesEnd.whatsapp || venda.whatsapp
+      ? `*WhatsApp:* ${detalhesEnd.whatsapp || venda.whatsapp}`
+      : "",
+    blocoEndereco,
     linhasItens ? `\n*Itens do Pedido:*\n${linhasItens}` : "",
     ``,
     resumoFinanceiro,
@@ -203,7 +236,6 @@ export default function App() {
   const [novaLocalidade, setNovaLocalidade] = useState(listaBairros[0]);
   const [novaReferencia, setNovaReferencia] = useState("");
 
-  // Endereco direto no pedido (preenchido ao selecionar cliente ou digitado na hora)
   const [pedidoRua, setPedidoRua] = useState("");
   const [pedidoNumero, setPedidoNumero] = useState("");
   const [pedidoCep, setPedidoCep] = useState("");
@@ -213,6 +245,15 @@ export default function App() {
   const [carrinho, setCarrinho] = useState([]);
   const [vendasRecentes, setVendasRecentes] = useState([]);
 
+  function resolverBairroNaLista(localidadeCliente) {
+    const limpa = limparBairro(localidadeCliente).toLowerCase();
+    if (!limpa) return listaBairros[0];
+    const match = listaBairros.find(
+      (b) => limparBairro(b).toLowerCase() === limpa
+    );
+    return match || localidadeCliente;
+  }
+
   function selecionarCliente(idStr) {
     setClienteSelecionadoId(idStr);
     const encontrado = clientes.find((c) => String(c.id) === String(idStr));
@@ -220,7 +261,7 @@ export default function App() {
       setPedidoRua(encontrado.rua || "");
       setPedidoNumero(encontrado.numero || "");
       setPedidoCep(formatarCep(encontrado.cep || ""));
-      setPedidoLocalidade(encontrado.localidade || listaBairros[0]);
+      setPedidoLocalidade(resolverBairroNaLista(encontrado.localidade));
       setPedidoReferencia(encontrado.referencia || "");
     }
   }
@@ -344,7 +385,7 @@ export default function App() {
       return;
     }
     if (!novaRua.trim()) {
-      setAviso({ tipo: "erro", texto: "Informe o nome da rua para entrega." });
+      setAviso({ tipo: "erro", texto: "Informe a rua ou logradouro para entrega." });
       return;
     }
     if (!novoNumero.trim()) {
@@ -354,7 +395,7 @@ export default function App() {
     if (digitosCep.length !== 8) {
       setAviso({
         tipo: "erro",
-        texto: "Informe um CEP valido com 8 digitos (ex.: 27253-000).",
+        texto: "Informe um CEP valido com 8 digitos (ex.: 27257-290).",
       });
       return;
     }
@@ -369,12 +410,13 @@ export default function App() {
       referencia: novaReferencia,
     });
 
+    const endSalvo = montarDetalhesEndereco(salvo);
     setClientes((prev) => [salvo, ...prev]);
     setClienteSelecionadoId(String(salvo.id));
     setPedidoRua(salvo.rua || "");
     setPedidoNumero(salvo.numero || "");
     setPedidoCep(salvo.cep || "");
-    setPedidoLocalidade(salvo.localidade || listaBairros[0]);
+    setPedidoLocalidade(resolverBairroNaLista(salvo.localidade));
     setPedidoReferencia(salvo.referencia || "");
 
     setNovoNome("");
@@ -386,7 +428,7 @@ export default function App() {
 
     setAviso({
       tipo: "sucesso",
-      texto: `Cliente ${salvo.nome} (${salvo.rua}, ${salvo.numero} - CEP ${salvo.cep}) cadastrado com sucesso!`,
+      texto: `Cliente ${salvo.nome} cadastrado (${endSalvo.resumoCurto}).`,
     });
     setAba("pedido");
   }
@@ -401,24 +443,24 @@ export default function App() {
     if (!pedidoRua.trim() || !pedidoNumero.trim() || digitosCepPedido.length !== 8) {
       setAviso({
         tipo: "erro",
-        texto: "Para entrega, preencha Rua, Numero e CEP valido (ex.: 27253-000).",
+        texto: "Para entrega, preencha Rua, Numero e CEP valido (ex.: 27257-290).",
       });
       return;
     }
 
     const cliente = clientes.find((c) => String(c.id) === String(clienteSelecionadoId));
-    const enderecoFormatado = formatarEnderecoCompleto({
+    const detalhesEnd = montarDetalhesEndereco({
       rua: pedidoRua,
       numero: pedidoNumero,
-      cep: formatarCep(pedidoCep),
+      cep: pedidoCep,
       localidade: pedidoLocalidade,
       referencia: pedidoReferencia,
     });
 
     const nomeBase = cliente ? cliente.nome : "CLIENTE ENTREGA";
     const zapBase = cliente ? cliente.whatsapp : "";
-    const identificadorCliente = `${nomeBase} - ${enderecoFormatado}${
-      zapBase ? ` | Zap: ${zapBase}` : ""
+    const identificadorClienteApi = `${nomeBase} — ${detalhesEnd.resumoCurto}${
+      zapBase ? ` — Zap ${zapBase}` : ""
     }`;
 
     const itensSnapshot = [...carrinho];
@@ -428,7 +470,7 @@ export default function App() {
     setAviso(null);
     try {
       const vendaCriada = await mercadoService.registrarVenda({
-        clienteNome: identificadorCliente,
+        clienteNome: identificadorClienteApi,
         itens: itensSnapshot.map((item) => ({
           produtoId: item.produtoId,
           quantidade: item.quantidade,
@@ -439,8 +481,13 @@ export default function App() {
         ...vendaCriada,
         itens: vendaCriada.itens?.length ? vendaCriada.itens : itensSnapshot,
         clienteObj: cliente || null,
+        nomeClienteLimpo: nomeBase,
         whatsapp: zapBase,
-        enderecoEntrega: enderecoFormatado,
+        enderecoEntrega: detalhesEnd.resumoCurto,
+        enderecoDetalhado: {
+          ...detalhesEnd,
+          whatsapp: zapBase,
+        },
         regras: regrasSnapshot,
       };
 
@@ -448,7 +495,7 @@ export default function App() {
       setCarrinho([]);
       setAviso({
         tipo: "sucesso",
-        texto: `Pedido #${vendaCriada.id} concluido! Entrega em ${enderecoFormatado}. Total c/ entrega: ${formatarMoeda(regrasSnapshot.totalComEntrega)}.${regrasSnapshot.ganhouBrinde ? " Inclui BRINDE SURPRESA!" : ""}`,
+        texto: `Pedido #${vendaCriada.id} concluido! Total: ${formatarMoeda(regrasSnapshot.totalComEntrega)} • Entrega ate ${regrasSnapshot.previsaoEntregaTexto}.${regrasSnapshot.ganhouBrinde ? " Inclui BRINDE SURPRESA!" : ""}`,
         linkWhatsApp: gerarLinkWhatsApp(vendaCompleta, cliente),
       });
       await carregarDados();
@@ -589,7 +636,7 @@ export default function App() {
         <section className="card-largo">
           <h2>Cadastro de Cliente e Endereco de Entrega (Volta Redonda - RJ)</h2>
           <p className="ajuda">
-            Informe nome, WhatsApp, nome da rua, numero e CEP para entregas sem atrasos.
+            Informe nome, WhatsApp, rua, numero e CEP para entregas sem atrasos.
           </p>
 
           <form onSubmit={handleCadastrarCliente} className="form-cliente">
@@ -614,7 +661,7 @@ export default function App() {
             </label>
 
             <label>
-              Nome da rua / logradouro *
+              Rua / Logradouro *
               <input
                 type="text"
                 placeholder="EX.: RUA 40 OU AV. PAULO DE FRONTIN"
@@ -627,7 +674,7 @@ export default function App() {
               Numero *
               <input
                 type="text"
-                placeholder="EX.: 145 OU S/N"
+                placeholder="EX.: 754 OU S/N"
                 value={novoNumero}
                 onChange={(e) => setNovoNumero(e.target.value.toUpperCase())}
               />
@@ -639,7 +686,7 @@ export default function App() {
                 type="text"
                 inputMode="numeric"
                 maxLength={9}
-                placeholder="27253-000"
+                placeholder="27257-290"
                 value={novoCep}
                 onChange={(e) => setNovoCep(formatarCep(e.target.value))}
               />
@@ -653,7 +700,7 @@ export default function App() {
               >
                 {listaBairros.map((bairro) => (
                   <option key={bairro} value={bairro}>
-                    {bairro} - VOLTA REDONDA/RJ
+                    {bairro}
                   </option>
                 ))}
               </select>
@@ -663,7 +710,7 @@ export default function App() {
               Complemento / Ponto de referencia (opcional)
               <input
                 type="text"
-                placeholder="EX.: APTO 202, CASA B OU PROXIMO A PADARIA"
+                placeholder="EX.: CASA B OU PROXIMO A PADARIA"
                 value={novaReferencia}
                 onChange={(e) => setNovaReferencia(e.target.value.toUpperCase())}
               />
@@ -677,26 +724,30 @@ export default function App() {
           {clientes.length > 0 && (
             <div className="lista-clientes">
               <h3>Clientes cadastrados neste aparelho</h3>
-              {clientes.map((c) => (
-                <div key={c.id} className="item-cliente">
-                  <div>
-                    <strong>{c.nome}</strong>
-                    <span>
-                      {c.whatsapp} • {formatarEnderecoCompleto(c)}
-                    </span>
+              {clientes.map((c) => {
+                const det = montarDetalhesEndereco(c);
+                return (
+                  <div key={c.id} className="item-cliente">
+                    <div>
+                      <strong>{c.nome}</strong>
+                      <span>
+                        {c.whatsapp} • {det.resumoCurto}
+                        {det.referencia ? ` • Ref.: ${det.referencia}` : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secundario"
+                      onClick={() => {
+                        selecionarCliente(String(c.id));
+                        setAba("pedido");
+                      }}
+                    >
+                      Selecionar
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-secundario"
-                    onClick={() => {
-                      selecionarCliente(String(c.id));
-                      setAba("pedido");
-                    }}
-                  >
-                    Selecionar
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -812,17 +863,17 @@ export default function App() {
                 <option value="">CLIENTE AVULSO (PREENCHER ENDERECO ABAIXO)</option>
                 {clientes.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.nome} — {c.localidade} ({c.whatsapp})
+                    {c.nome} — {limparBairro(c.localidade)} ({c.whatsapp})
                   </option>
                 ))}
               </select>
 
               <div className="campos-endereco-pedido">
                 <label>
-                  Nome da rua *
+                  Rua / Logradouro *
                   <input
                     type="text"
-                    placeholder="EX.: RUA 40"
+                    placeholder="EX.: RUA 40 OU AV. PAULO DE FRONTIN"
                     value={pedidoRua}
                     onChange={(e) => setPedidoRua(e.target.value.toUpperCase())}
                   />
@@ -832,7 +883,7 @@ export default function App() {
                   Numero *
                   <input
                     type="text"
-                    placeholder="EX.: 145"
+                    placeholder="EX.: 754"
                     value={pedidoNumero}
                     onChange={(e) => setPedidoNumero(e.target.value.toUpperCase())}
                   />
@@ -844,7 +895,7 @@ export default function App() {
                     type="text"
                     inputMode="numeric"
                     maxLength={9}
-                    placeholder="27253-000"
+                    placeholder="27257-290"
                     value={pedidoCep}
                     onChange={(e) => setPedidoCep(formatarCep(e.target.value))}
                   />
@@ -858,7 +909,7 @@ export default function App() {
                   >
                     {listaBairros.map((bairro) => (
                       <option key={bairro} value={bairro}>
-                        {bairro} - VOLTA REDONDA/RJ
+                        {bairro}
                       </option>
                     ))}
                   </select>
@@ -868,7 +919,7 @@ export default function App() {
                   Complemento / Referencia (opcional)
                   <input
                     type="text"
-                    placeholder="EX.: CASA, APTO, BLOCO"
+                    placeholder="EX.: CASA, APTO, PROXIMO A PADARIA"
                     value={pedidoReferencia}
                     onChange={(e) => setPedidoReferencia(e.target.value.toUpperCase())}
                   />
@@ -958,46 +1009,64 @@ export default function App() {
             {vendasRecentes.length > 0 && (
               <div className="historico-sessao">
                 <h3>Pedidos feitos agora</h3>
-                {vendasRecentes.map((v) => (
-                  <div key={v.id} className="card-venda-recente">
-                    <div>
-                      <strong>
-                        Pedido #{v.id} •{" "}
-                        {formatarMoeda(v.regras ? v.regras.totalComEntrega : v.valorTotal)}
-                      </strong>
-                      <span>{v.clienteNome}</span>
-                      {v.regras && (
-                        <small>
-                          Compra: {v.regras.dataCompraTexto} • Entrega ate:{" "}
-                          {v.regras.previsaoEntregaTexto}
-                        </small>
-                      )}
-                      {v.regras?.ganhouBrinde && (
-                        <small className="texto-brinde">Inclui BRINDE SURPRESA!</small>
-                      )}
-                      <small>Situacao: {v.status}</small>
-                    </div>
-                    <div className="acoes-venda-recente">
-                      <a
-                        href={gerarLinkWhatsApp(v, v.clienteObj)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-whatsapp-pequeno"
-                      >
-                        WhatsApp
-                      </a>
-                      {v.status === "CONCLUIDA" && (
-                        <button
-                          className="btn-cancelar"
-                          disabled={enviando}
-                          onClick={() => handleCancelarVenda(v.id)}
+                {vendasRecentes.map((v) => {
+                  const det = v.enderecoDetalhado;
+                  return (
+                    <div key={v.id} className="card-venda-recente">
+                      <div>
+                        <strong>
+                          Pedido #{v.id} •{" "}
+                          {formatarMoeda(v.regras ? v.regras.totalComEntrega : v.valorTotal)}
+                        </strong>
+                        <span>{v.nomeClienteLimpo || v.clienteNome}</span>
+                        {det ? (
+                          <div className="bloco-endereco-card">
+                            {det.linhaRuaNumero && <small>{det.linhaRuaNumero}</small>}
+                            {det.bairro && (
+                              <small>
+                                {det.bairro}
+                                {det.cep ? ` • CEP ${det.cep}` : ""}
+                              </small>
+                            )}
+                            {det.referencia && <small>Ref.: {det.referencia}</small>}
+                            {det.whatsapp && <small>Zap: {det.whatsapp}</small>}
+                          </div>
+                        ) : (
+                          <span>{v.clienteNome}</span>
+                        )}
+                        {v.regras && (
+                          <small>
+                            Compra: {v.regras.dataCompraTexto} • Entrega ate:{" "}
+                            {v.regras.previsaoEntregaTexto}
+                          </small>
+                        )}
+                        {v.regras?.ganhouBrinde && (
+                          <small className="texto-brinde">Inclui BRINDE SURPRESA!</small>
+                        )}
+                        <small>Situacao: {v.status}</small>
+                      </div>
+                      <div className="acoes-venda-recente">
+                        <a
+                          href={gerarLinkWhatsApp(v, v.clienteObj)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-whatsapp-pequeno"
                         >
-                          Cancelar
-                        </button>
-                      )}
+                          WhatsApp
+                        </a>
+                        {v.status === "CONCLUIDA" && (
+                          <button
+                            className="btn-cancelar"
+                            disabled={enviando}
+                            onClick={() => handleCancelarVenda(v.id)}
+                          >
+                            Cancelar
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </aside>

@@ -529,3 +529,38 @@ body {
   font-size: 0.86rem;
   cursor: pointer;
 }
+/* Melhoria de organizacao do endereco no pedido e na sacola */
+.campos-endereco-pedido {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.campos-endereco-pedido label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.campos-endereco-pedido input,
+.campos-endereco-pedido select {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.9rem;
+}
+
+.bloco-endereco-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #16a34a;
+  background-color: #f8fafc;
+  border-radius: 0 6px 6px 0;
+}
