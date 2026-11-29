@@ -5,6 +5,7 @@ import {
   mercadoService,
   salvarClienteLocal,
 } from "./services/mercadoService";
+import { gerarImagemProduto } from "./utils/produtoImagem";
 import "./styles.css";
 
 function formatarMoeda(valor) {
@@ -804,6 +805,7 @@ export default function App() {
                       }`}
                     >
                       <div>
+                        <img src={gerarImagemProduto(prod)} alt={prod.nome} className="img-produto" loading="lazy" />
                         <div className="topo-card-produto">
                           <span className="tag-categoria">{prod.categoria}</span>
                           {semEstoque ? (
