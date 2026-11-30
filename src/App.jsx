@@ -269,16 +269,24 @@ export default function App() {
     }
   }
 
-  async function carregarDados() {
+  function buscarDados() {
+    return Promise.all([
+      mercadoService.listarProdutos(),
+      mercadoService.resumoFinanceiro(),
+      mercadoService.valorPorCategoria(),
+    ]);
+  }
+
+  function aplicarDados([listaProdutos, dadosResumo, dadosCategorias]) {
+    setProdutos(completarAte200Produtos(Array.isArray(listaProdutos) ? listaProdutos : [], 200));
+    setResumo(dadosResumo);
+    setPorCategoria(dadosCategorias || {});
+  }
+
+  async function atualizarDados() {
+    setCarregando(true);
     try {
-      const [listaProdutos, dadosResumo, dadosCategorias] = await Promise.all([
-        mercadoService.listarProdutos(),
-        mercadoService.resumoFinanceiro(),
-        mercadoService.valorPorCategoria(),
-      ]);
-      setProdutos(completarAte200Produtos(Array.isArray(listaProdutos) ? listaProdutos : [], 200));
-      setResumo(dadosResumo);
-      setPorCategoria(dadosCategorias || {});
+      aplicarDados(await buscarDados());
     } catch (err) {
       setAviso({ tipo: "erro", texto: err.message });
     } finally {
@@ -286,13 +294,22 @@ export default function App() {
     }
   }
 
-  async function atualizarDados() {
-    setCarregando(true);
-    await carregarDados();
-  }
-
   useEffect(() => {
-    carregarDados();
+    let ativo = true;
+    buscarDados()
+      .then((dados) => {
+        if (ativo) aplicarDados(dados);
+      })
+      .catch((err) => {
+        if (ativo) setAviso({ tipo: "erro", texto: err.message });
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   const categoriasDisponiveis = useMemo(() => {
