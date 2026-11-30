@@ -270,7 +270,6 @@ export default function App() {
   }
 
   async function carregarDados() {
-    setCarregando(true);
     try {
       const [listaProdutos, dadosResumo, dadosCategorias] = await Promise.all([
         mercadoService.listarProdutos(),
@@ -285,6 +284,11 @@ export default function App() {
     } finally {
       setCarregando(false);
     }
+  }
+
+  async function atualizarDados() {
+    setCarregando(true);
+    await carregarDados();
   }
 
   useEffect(() => {
@@ -313,7 +317,7 @@ export default function App() {
   }, [carrinho]);
 
   const regrasCarrinho = useMemo(
-    () => calcularRegrasPedido(subtotalCarrinho, new Date()),
+    () => calcularRegrasPedido(subtotalCarrinho),
     [subtotalCarrinho]
   );
 
@@ -501,7 +505,7 @@ export default function App() {
         texto: `Pedido #${vendaCriada.id} concluido! Total: ${formatarMoeda(regrasSnapshot.totalComEntrega)} • Entrega ate ${regrasSnapshot.previsaoEntregaTexto}.${regrasSnapshot.ganhouBrinde ? " Inclui BRINDE SURPRESA!" : ""}`,
         linkWhatsApp: gerarLinkWhatsApp(vendaCompleta, cliente),
       });
-      await carregarDados();
+      await atualizarDados();
     } catch (err) {
       setAviso({ tipo: "erro", texto: err.message });
     } finally {
@@ -521,7 +525,7 @@ export default function App() {
         tipo: "sucesso",
         texto: `Pedido #${vendaId} cancelado e produtos devolvidos ao estoque.`,
       });
-      await carregarDados();
+      await atualizarDados();
     } catch (err) {
       setAviso({ tipo: "erro", texto: err.message });
     } finally {
@@ -537,7 +541,7 @@ export default function App() {
           <p>Atendimento e Entregas • Volta Redonda - RJ</p>
         </div>
         <div className="controles-topo">
-          <button className="btn-secundario" onClick={carregarDados} disabled={carregando}>
+          <button className="btn-secundario" onClick={atualizarDados} disabled={carregando}>
             {carregando ? "Atualizando..." : "Atualizar Lista"}
           </button>
 
@@ -817,6 +821,11 @@ export default function App() {
                               ULTIMAS UNIDADES
                             </span>
                           ) : null}
+                          {prod.ficticio && (
+                            <span className="badge-estoque demonstracao">
+                              DEMONSTRACAO
+                            </span>
+                          )}
                         </div>
 
                         <h3>{prod.nome}</h3>
@@ -839,10 +848,12 @@ export default function App() {
 
                       <button
                         className="btn-adicionar"
-                        disabled={semEstoque || atingiuLimite}
+                        disabled={prod.ficticio || semEstoque || atingiuLimite}
                         onClick={() => adicionarAoCarrinho(prod)}
                       >
-                        {semEstoque
+                        {prod.ficticio
+                          ? "Indisponivel para venda"
+                          : semEstoque
                           ? "Sem Estoque"
                           : atingiuLimite
                           ? "Limite na Sacola"

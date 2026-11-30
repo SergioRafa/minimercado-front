@@ -10,7 +10,7 @@ export const LOJA_CONFIG = {
   cidade: "Volta Redonda",
   uf: "RJ",
   whatsappNumero: "5524999840645",
-  pinGestao: String(import.meta.env.VITE_PIN_GESTAO || "122125"),
+  pinGestao: String(import.meta.env.VITE_PIN_GESTAO || "1234"),
   storageClientesKey: "minimercado_guindane_clientes_v1",
   localidades: [
     "Aterrado",

@@ -14,7 +14,7 @@ Vitrine digital e sistema de pedidos online desenvolvido em **React + Vite** par
 ## Funcionalidades Principais
 
 - **Catálogo com 200 Produtos e Imagens Ilustrativas:**
-  - Integração com a API REST para listar itens reais em estoque e complementação automática até 200 produtos variados (*Mercearia*, *Bebidas*, *Laticínios e Frios*, *Hortifruti e Padaria*, *Limpeza*, *Higiene Pessoal* e *Açougue e Congelados*).
+  - Integração com a API REST para listar itens reais em estoque e complementação visual até 200 produtos variados (*Mercearia*, *Bebidas*, *Laticínios e Frios*, *Hortifruti e Padaria*, *Limpeza*, *Higiene Pessoal* e *Açougue e Congelados*). Itens ilustrativos são identificados e não podem ser adicionados à sacola.
   - Geração dinâmica de imagens ilustrativas temáticas em **SVG Data URI** (`src/utils/produtoImagem.js`), garantindo carregamento instantâneo e sem dependência de links externos.
   - Busca em tempo real por nome, filtro por categoria e indicadores visuais de estoque (`ESGOTADO` e `ÚLTIMAS UNIDADES`).
 - **Regras Automáticas de Entrega e Benefícios:**

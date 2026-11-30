@@ -20,7 +20,16 @@ export async function apiRequest(path, options = {}) {
   }
 
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (response.ok) {
+        throw new Error("O servidor retornou uma resposta invalida.");
+      }
+    }
+  }
 
   if (!response.ok) {
     const detalheCampos = data?.campos
