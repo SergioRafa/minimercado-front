@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LOJA_CONFIG } from "./config/lojaConfig";
 import { LOCALIDADES_VOLTA_REDONDA } from "./data/voltaRedonda";
 import {
   listarClientesLocais,
@@ -188,7 +189,7 @@ export default function App() {
   const [aba, setAba] = useState("pedido");
   const [modoAcesso, setModoAcesso] = useState("cliente");
   const [pinGestao, setPinGestao] = useState("");
-  const PIN_CORRETO = "1234";
+  const PIN_CORRETO = LOJA_CONFIG.pinGestao;
 
   function alternarModoGestao() {
     if (modoAcesso === "gestao") {
