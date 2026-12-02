@@ -1,6 +1,6 @@
-node_modules
-dist
+﻿.DS_Store
+Thumbs.db
 .env
-.env.local
 *.local
-.DS_Store
+node_modules/
+dist/
